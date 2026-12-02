@@ -1,0 +1,42 @@
+{
+  "name": "HAWKS Student Eventos Publicados V5",
+  "columns": [
+    {
+      "name": "event_id",
+      "type": "string"
+    },
+    {
+      "name": "sheet_id",
+      "type": "string"
+    },
+    {
+      "name": "fecha",
+      "type": "string"
+    },
+    {
+      "name": "tipo",
+      "type": "string"
+    },
+    {
+      "name": "fase",
+      "type": "string"
+    },
+    {
+      "name": "titulo_publico",
+      "type": "string"
+    },
+    {
+      "name": "resumen_publico",
+      "type": "string"
+    },
+    {
+      "name": "fuente",
+      "type": "string"
+    },
+    {
+      "name": "publicado",
+      "type": "boolean"
+    }
+  ],
+  "note": "Especificación de columnas; no es una tabla creada. Validar tipo de sheet_id en Equipos y definir unicidad operativa de event_id."
+}
