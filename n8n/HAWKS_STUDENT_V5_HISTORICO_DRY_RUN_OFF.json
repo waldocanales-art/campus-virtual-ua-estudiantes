@@ -1,0 +1,93 @@
+{
+  "name": "HAWKS STUDENT V5 · HISTORICO GRADUA · DRY RUN OFF",
+  "nodes": [
+    {
+      "id": "d5b2f7a1-165d-4d32-88b7-000000000001",
+      "name": "Manual",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {}
+    },
+    {
+      "id": "d5b2f7a1-165d-4d32-88b7-000000000002",
+      "name": "Registro Gestion EPG",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        240,
+        0
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "TrJQs4QVx2oaZcMr"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "fecha",
+              "condition": "eq",
+              "keyValue": "CONFIGURAR_FECHA_YYYY-MM-DD"
+            }
+          ]
+        },
+        "returnAll": false,
+        "limit": 500
+      },
+      "alwaysOutputData": true
+    },
+    {
+      "id": "d5b2f7a1-165d-4d32-88b7-000000000003",
+      "name": "Proyectar candidatos",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        480,
+        0
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// Proyección conservadora de Registro Gestion EPG; no escribe ni publica.\nconst clean=v=>String(v??'').trim();\nconst parse=v=>{try{const x=typeof v==='string'?JSON.parse(v):v;return x&&typeof x==='object'&&!Array.isArray(x)?x:{};}catch{return {}}};\nconst phase=v=>{const m=clean(v).match(/^F([1-6])(?:$|[\\s:–—-])/i);return m?'F'+m[1]:''};\nfunction timestamp(value,day,hour){\n let x=clean(value);\n if(!x)x=clean(day)+'T'+clean(hour);\n x=x.replace(' ','T');\n if(/^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}(:\\d{2})?$/.test(x))x+=(x.length===16?':00':'')+'-05:00';\n if(!/^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}(:\\d{2}(\\.\\d{1,3})?)?(Z|[+-]\\d{2}:\\d{2})$/.test(x)||!Number.isFinite(Date.parse(x)))return '';\n return new Date(x).toISOString();\n}\nconst input=$input.all().map(i=>i.json).filter(r=>r&&r.accion);\nconst candidates=new Map(), conflicts=new Set();\nconst skipped={sin_id:0,sin_equipo:0,sin_fecha:0,no_mapeado:0,contradictorio:0};\nfor(const row of input){\n const d=parse(row.detalle), sid=clean(d.sheet_id), action=clean(row.accion).toUpperCase(), module=clean(row.modulo).toUpperCase();\n if(!sid||sid.length>200){skipped.sin_equipo++;continue;}\n let id='',tipo='',titulo='',resumen='',fase=phase(d.fase),fecha='';\n if(action==='ALTA_DESDE_REUNION_SIN_FASE'&&module==='CORE25_ALTA_REUNION'&&d.cambia_fase===true){\n  if(!clean(d.ticket_id)){skipped.sin_id++;continue;}\n  id='REGISTRO:CORE25:'+encodeURIComponent(sid)+':'+encodeURIComponent(clean(d.ticket_id));\n  tipo='FASE';titulo='Alta del expediente desde reunión';fase=phase(d.fase_inicial);\n  resumen='Registro histórico de alta del expediente'+(fase?' en '+fase:'')+'. No implica aprobación de fases.';\n  fecha=timestamp('',row.fecha,row.hora);\n }else if((action.includes('COMUNICACION')||module.startsWith('COMUNICACION_'))&&/^[A-Za-z0-9_-]{8,128}$/.test(clean(d.gmail_message_id))){\n  id='REGISTRO:GMAIL:'+encodeURIComponent(sid)+':'+clean(d.gmail_message_id);\n  tipo='CORREO';titulo='Comunicación registrada';resumen='Existe una comunicación asociada al equipo en el registro de gestión. El contenido y el resultado del envío requieren cotejo antes de publicar.';\n  fecha=timestamp(d.fecha_envio,row.fecha,row.hora);\n }else{skipped.no_mapeado++;continue;}\n if(!fecha){skipped.sin_fecha++;continue;}\n if(id.length>200){skipped.sin_id++;continue;}\n const event={event_id:id,sheet_id:sid,fecha,tipo,fase,titulo_publico:titulo,resumen_publico:resumen,fuente:'Registro Gestion EPG',publicado:false};\n if(candidates.has(id)&&JSON.stringify(candidates.get(id))!==JSON.stringify(event))conflicts.add(id);else candidates.set(id,event);\n}\nfor(const id of conflicts)candidates.delete(id);\nskipped.contradictorio=conflicts.size;\nconst events=[...candidates.values()].sort((a,b)=>a.fecha.localeCompare(b.fecha)||a.event_id.localeCompare(b.event_id));\nreturn [{json:{modo:'DRY_RUN',leidos:input.length,candidatos:events.length,limite_alcanzado:input.length>=500,omitidos:skipped,events}}];"
+      }
+    }
+  ],
+  "connections": {
+    "Manual": {
+      "main": [
+        [
+          {
+            "node": "Registro Gestion EPG",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Registro Gestion EPG": {
+      "main": [
+        [
+          {
+            "node": "Proyectar candidatos",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "saveDataSuccessExecution": "none",
+    "saveDataErrorExecution": "none",
+    "saveManualExecutions": false
+  }
+}
