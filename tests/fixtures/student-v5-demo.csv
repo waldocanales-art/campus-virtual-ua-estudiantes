@@ -1,0 +1,2 @@
+event_id,sheet_id,fecha,tipo,fase,titulo_publico,resumen_publico,fuente,publicado
+DEMO-400-E1,DEMO-400,2026-12-01T15:00:00.000Z,DOCUMENTO,F3,Trabajo recibido (simulado),Ejemplo ficticio para pruebas,DEMO,false
