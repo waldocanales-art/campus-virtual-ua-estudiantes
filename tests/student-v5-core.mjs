@@ -1,0 +1,22 @@
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+const w=JSON.parse(fs.readFileSync(new URL('../n8n/HAWKS_STUDENT_V5_CORE_OFF.json',import.meta.url),'utf8'));
+const run=new Function('$',w.nodes.find(n=>n.type==='n8n-nodes-base.code').parameters.jsCode);
+const t={sheet_id:'DEMO-400',grupo:'DEMO',programa:'Maestría',fase_actual:'F3 - Pre-sustentación'};
+const e={sheet_id:'DEMO-400',event_id:'E1',fecha:'2026-12-01T10:00:00-05:00',tipo:'DOCUMENTO',fase:'F3',titulo_publico:'Trabajo recibido',resumen_publico:'Versión recibida',fuente:'DRIVE',publicado:true};
+function test(teams,events,sid='DEMO-400'){const v={'Webhook V5':[{body:{sheet_id:sid}}],'Equipo exacto':teams,'Movimientos publicados':events};return run(n=>({first:()=>({json:v[n][0]}),all:()=>v[n].map(json=>({json}))}))[0].json}
+assert.equal(test([t],[e]).fase,'F3');
+assert.equal(test([{...t,sheet_id:'DEMO-401'}],[e]).ok,false);
+assert.equal(test([t,t],[e]).ok,false);
+assert.equal(test([t],[{...e,sheet_id:'DEMO-401'}]).events.length,0);
+assert.equal(test([t],[{...e,publicado:false}]).events.length,0);
+assert.equal(test([t],[e,e]).events.length,1);
+assert.equal(test([t],[e,{...e,titulo_publico:'Contradicción'}]).events.length,0);
+assert.equal(test([t],[{...e,fecha:'2026-12-01T10:00:00'}]).events.length,0);
+assert.equal(test([{...t,fase_actual:'Desconocido'}],[]).fase,'SIN_FASE');
+assert.equal(test([t],[]).events.length,0);
+assert.ok(!JSON.stringify(test([t],[{...e,dni:'NO-PUBLICAR',nota_interna:'SECRETO'}])).includes('SECRETO'));
+assert.equal(test([t],Array.from({length:101},(_,i)=>({...e,event_id:'E'+i}))).limited,true);
+assert.equal(w.active,false);
+assert.equal(w.nodes[0].parameters.authentication,'headerAuth');
+console.log('14/14 verificaciones de lógica; no son pruebas de integración n8n.');
