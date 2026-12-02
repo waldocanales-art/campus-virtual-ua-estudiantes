@@ -1,0 +1,185 @@
+{
+  "name": "HAWKS STUDENT V5 CORE · OFF",
+  "nodes": [
+    {
+      "id": "6b581f52-316c-410f-bc1e-43c53344a401",
+      "name": "Webhook V5",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.1,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "hawks-student-v5-core",
+        "authentication": "headerAuth",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "webhookId": "6b581f52-316c-410f-bc1e-43c53344a400"
+    },
+    {
+      "id": "6b581f52-316c-410f-bc1e-43c53344a402",
+      "name": "Equipo exacto",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        240,
+        0
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "ctlmzDUmIMxE16AJ"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "sheet_id",
+              "condition": "eq",
+              "keyValue": "={{ $('Webhook V5').first().json.body.sheet_id }}"
+            }
+          ]
+        },
+        "returnAll": false,
+        "limit": 2
+      },
+      "executeOnce": true,
+      "alwaysOutputData": true
+    },
+    {
+      "id": "6b581f52-316c-410f-bc1e-43c53344a403",
+      "name": "Movimientos publicados",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        480,
+        0
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "CONFIGURAR_ID_TABLA_EVENTOS_V5"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "sheet_id",
+              "condition": "eq",
+              "keyValue": "={{ $('Webhook V5').first().json.body.sheet_id }}"
+            },
+            {
+              "keyName": "publicado",
+              "condition": "eq",
+              "keyValue": true
+            }
+          ]
+        },
+        "returnAll": false,
+        "limit": 101
+      },
+      "executeOnce": true,
+      "alwaysOutputData": true
+    },
+    {
+      "id": "6b581f52-316c-410f-bc1e-43c53344a404",
+      "name": "Proyección segura",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        720,
+        0
+      ],
+      "parameters": {
+        "jsCode": "const clean=v=>String(v??'').trim();\nconst q=$('Webhook V5').first().json.body||{};\nconst sid=clean(q.sheet_id);\nconst fail=()=>[{json:{ok:false,error:'EXPEDIENTE_NO_VERIFICADO'}}];\nif(!sid||sid.length>200)return fail();\nconst teams=$('Equipo exacto').all().map(x=>x.json).filter(x=>clean(x.sheet_id)===sid);\nif(teams.length!==1)return fail();\nconst t=teams[0], raw=clean(t.fase_actual||t.etapa_proceso||t.fase);\nconst m=raw.match(/^F([1-6])(?:$|[\\s:–—-])/i);\nconst rows=$('Movimientos publicados').all().map(x=>x.json);\nconst allowed=new Set(['CORREO','DOCUMENTO','REVISION','FASE','REUNION','SUSTENTACION','REPOSITORIO','REGISTRO']);\nconst seen=new Map(), conflict=new Set();\nfor(const r of rows){\n if(clean(r.sheet_id)!==sid||r.publicado!==true||!allowed.has(clean(r.tipo)))continue;\n const id=clean(r.event_id), fecha=clean(r.fecha), titulo=clean(r.titulo_publico), resumen=clean(r.resumen_publico), fuente=clean(r.fuente);\n if(!id||!titulo||!fuente||!/^\\d{4}-\\d{2}-\\d{2}T/.test(fecha)||!/(Z|[+-]\\d{2}:\\d{2})$/.test(fecha)||!Number.isFinite(Date.parse(fecha)))continue;\n const e={event_id:id,fecha,tipo:clean(r.tipo),fase:/^F[1-6]$/.test(clean(r.fase))?clean(r.fase):'',titulo,resumen,fuente};\n if(seen.has(id)&&JSON.stringify(seen.get(id))!==JSON.stringify(e))conflict.add(id);else seen.set(id,e);\n}\nconst events=[...seen.values()].filter(e=>!conflict.has(e.event_id)).sort((a,b)=>Date.parse(b.fecha)-Date.parse(a.fecha));\nreturn [{json:{ok:true,sheet_id:sid,grupo:clean(t.nombre_carpeta||t.grupo||sid),programa:clean(t.programa),fase:m?'F'+m[1]:'SIN_FASE',subetapa:m?raw.slice(m[0].length).trim():'',events:events.slice(0,100),limited:rows.length>=101,generated_at:new Date().toISOString()}}];"
+      }
+    },
+    {
+      "id": "6b581f52-316c-410f-bc1e-43c53344a405",
+      "name": "Responder",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        960,
+        0
+      ],
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ $json }}",
+        "options": {
+          "responseCode": "={{ $json.ok ? 200 : 404 }}",
+          "responseHeaders": {
+            "entries": [
+              {
+                "name": "Cache-Control",
+                "value": "private, no-store"
+              }
+            ]
+          }
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Webhook V5": {
+      "main": [
+        [
+          {
+            "node": "Equipo exacto",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Equipo exacto": {
+      "main": [
+        [
+          {
+            "node": "Movimientos publicados",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Movimientos publicados": {
+      "main": [
+        [
+          {
+            "node": "Proyección segura",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Proyección segura": {
+      "main": [
+        [
+          {
+            "node": "Responder",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "saveDataSuccessExecution": "none",
+    "saveDataErrorExecution": "none",
+    "saveManualExecutions": false
+  }
+}
